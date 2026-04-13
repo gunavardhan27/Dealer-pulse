@@ -11,7 +11,7 @@ interface DonutChartProps {
   title: string;
 }
 
-const COLORS = ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe', '#eff6ff', '#1e40af'];
+const COLORS = ['#2563eb', '#14b8a6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#4f46e5'];
 
 export default function DonutChart({ data, title }: DonutChartProps) {
   return (

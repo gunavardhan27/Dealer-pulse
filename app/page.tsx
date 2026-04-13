@@ -8,9 +8,10 @@ import { formatINR } from "@/lib/utils";
 import { Users, Truck, IndianRupee, PieChart, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-export default async function OverviewDashboard({ searchParams }: { searchParams: { month?: string } }) {
+export default async function OverviewDashboard({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+  const resolvedSearchParams = await searchParams;
   const data = getDealershipData();
-  const monthFilter = searchParams?.month;
+  const monthFilter = resolvedSearchParams?.month;
 
   // Filter Data
   let filteredLeads = data.leads;
