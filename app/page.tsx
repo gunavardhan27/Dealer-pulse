@@ -1,65 +1,194 @@
-import Image from "next/image";
+import { getDealershipData } from "@/lib/data";
+import MonthFilter from "@/components/MonthFilter";
+import KpiCard from "@/components/KpiCard";
+import TargetActualChart from "@/components/TargetActualChart";
+import ConversionFunnel from "@/components/ConversionFunnel";
+import AlertPanel from "@/components/AlertPanel";
+import { formatINR } from "@/lib/utils";
+import { Users, Truck, IndianRupee, PieChart, ChevronRight } from "lucide-react";
+import Link from "next/link";
 
-export default function Home() {
+export default async function OverviewDashboard({ searchParams }: { searchParams: { month?: string } }) {
+  const data = getDealershipData();
+  const monthFilter = searchParams?.month;
+
+  // Filter Data
+  let filteredLeads = data.leads;
+  let filteredTargets = data.targets;
+  
+  if (monthFilter && monthFilter !== 'All Time') {
+    filteredLeads = data.leads.filter(l => l.created_at.startsWith(monthFilter));
+    filteredTargets = data.targets.filter(t => t.month === monthFilter);
+  }
+
+  // KPIs
+  const totalLeads = filteredLeads.length;
+  const deliveredLeads = filteredLeads.filter(l => l.status === 'delivered');
+  const deliveredCount = deliveredLeads.length;
+  const totalRevenue = deliveredLeads.reduce((sum, l) => sum + l.deal_value, 0);
+  const conversionRate = totalLeads ? (deliveredCount / totalLeads) * 100 : 0;
+
+  // Target vs Actual Chart Data
+  const targetActualData = data.branches.map(branch => {
+    // targets for this branch
+    const branchTargets = filteredTargets.filter(t => t.branch_id === branch.id);
+    const targetUnits = branchTargets.reduce((sum, t) => sum + t.target_units, 0);
+    
+    // actuals for this branch from filtered leads
+    const actualUnits = filteredLeads.filter(l => l.branch_id === branch.id && l.status === 'delivered').length;
+    
+    const gap = targetUnits - actualUnits;
+    const percentAchieved = targetUnits ? (actualUnits / targetUnits) * 100 : 0;
+
+    return {
+      branchName: branch.name,
+      targetUnits,
+      actualUnits,
+      gap,
+      percentAchieved,
+      id: branch.id
+    };
+  });
+
+  // Funnel Data
+  const stages = ['new', 'contacted', 'test_drive', 'negotiation', 'order_placed', 'delivered'];
+  const stageLabels = ['New', 'Contacted', 'Test Drive', 'Negotiation', 'Order Placed', 'Delivered'];
+  
+  const funnelData = stages.map((stage, idx) => {
+    const count = filteredLeads.filter(l => l.status_history.some(h => h.status === stage)).length;
+    return { stage: stageLabels[idx], count, dropoff: 0, rawStage: stage };
+  });
+
+  // Calculate dropoffs
+  for (let i = 1; i < funnelData.length; i++) {
+    const prevCount = funnelData[i-1].count;
+    const currCount = funnelData[i].count;
+    funnelData[i].dropoff = prevCount ? Math.round(((prevCount - currCount) / prevCount) * 100) : 0;
+  }
+
+  // Branch Scorecards
+  const branchScorecards = data.branches.map(branch => {
+    const bLeads = filteredLeads.filter(l => l.branch_id === branch.id);
+    const bDelivered = bLeads.filter(l => l.status === 'delivered');
+    return {
+      ...branch,
+      leads: bLeads.length,
+      delivered: bDelivered.length,
+      conversion: bLeads.length ? (bDelivered.length / bLeads.length) * 100 : 0,
+      revenue: bDelivered.reduce((sum, l) => sum + l.deal_value, 0)
+    };
+  });
+
+  // Alerts
+  const referenceDate = new Date('2025-12-31').getTime();
+  
+  const coldLeads = data.leads.filter(l => {
+    if (l.status === 'delivered' || l.status === 'lost') return false;
+    const lastActivity = new Date(l.last_activity_at).getTime();
+    const daysStale = (referenceDate - lastActivity) / (1000 * 60 * 60 * 24);
+    return daysStale > 7;
+  }).map(l => {
+    const lastActivity = new Date(l.last_activity_at).getTime();
+    return {
+      ...l,
+      daysStale: Math.floor((referenceDate - lastActivity) / (1000 * 60 * 60 * 24))
+    };
+  }).sort((a, b) => b.daysStale - a.daysStale);
+
+  const topColdLeads = coldLeads.slice(0, 5).map(l => {
+    const branch = data.branches.find(b => b.id === l.branch_id)?.name || '';
+    const rep = data.sales_reps.find(r => r.id === l.assigned_to)?.name || '';
+    return {
+      id: l.id,
+      customerName: l.customer_name,
+      branchName: branch,
+      repName: rep,
+      daysStale: l.daysStale
+    };
+  });
+
+  const highValueColdLeads = coldLeads.filter(l => l.deal_value > 3000000).map(l => ({
+    id: l.id,
+    customerName: l.customer_name,
+    dealValueFormatted: formatINR(l.deal_value),
+    daysStale: l.daysStale,
+    branchId: l.branch_id,
+    repId: l.assigned_to
+  }));
+
+  const behindTargetBranches = targetActualData.filter(t => t.percentAchieved < 80 && t.targetUnits > 0).map(t => ({
+    id: t.id,
+    name: t.branchName,
+    percentAchieved: t.percentAchieved
+  }));
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="p-4 sm:p-8 max-w-7xl mx-auto w-full space-y-6 sm:space-y-8">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 bg-slate-50/90 backdrop-blur-md z-10 pb-4 pt-2 -mt-2">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Overview Dashboard</h1>
+          <p className="text-sm text-slate-500 mt-1">Real-time group performance and analytics</p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <MonthFilter />
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard title="Total Leads" value={totalLeads} icon={<Users className="w-5 h-5" />} />
+        <KpiCard title="Delivered Units" value={deliveredCount} icon={<Truck className="w-5 h-5" />} />
+        <KpiCard title="Total Revenue" value={formatINR(totalRevenue)} icon={<IndianRupee className="w-5 h-5" />} />
+        <KpiCard title="Conversion Rate" value={`${conversionRate.toFixed(1)}%`} icon={<PieChart className="w-5 h-5" />} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 space-y-6">
+          <TargetActualChart data={targetActualData} />
+          <ConversionFunnel data={funnelData} />
         </div>
-      </main>
+        <div className="space-y-6">
+          <AlertPanel 
+            coldLeadsCount={coldLeads.length}
+            topColdLeads={topColdLeads}
+            behindTargetBranches={behindTargetBranches}
+            highValueColdLeads={highValueColdLeads}
+          />
+
+          {/* Mini Branch Scorecards */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+            <h3 className="text-lg font-semibold text-slate-900 mb-4 px-2">Branch Scorecards</h3>
+            <div className="space-y-3">
+              {branchScorecards.map(branch => (
+                <Link key={branch.id} href={`/branch/${branch.id}`} className="block group">
+                  <div className="p-3 rounded-lg border border-slate-100 hover:border-blue-200 hover:shadow-md transition-all bg-slate-50/50 group-hover:bg-blue-50/30">
+                    <div className="flex justify-between items-center mb-2">
+                      <div>
+                        <p className="font-semibold text-slate-800 text-sm group-hover:text-blue-700 transition-colors">{branch.name}</p>
+                        <p className="text-xs text-slate-500">{branch.city}</p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-500 transition-colors" />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 mt-3">
+                      <div>
+                        <p className="text-[10px] text-slate-500 uppercase font-semibold">Leads</p>
+                        <p className="text-sm font-medium text-slate-900">{branch.leads}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 uppercase font-semibold">Delivered</p>
+                        <p className="text-sm font-medium text-slate-900">{branch.delivered}</p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] text-slate-500 uppercase font-semibold">Conv %</p>
+                        <p className="text-sm font-medium text-slate-900">{branch.conversion.toFixed(1)}%</p>
+                      </div>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
