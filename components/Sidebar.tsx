@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LayoutDashboard, Store, Menu, ChevronLeft } from "lucide-react";
 import { useState } from "react";
 import { Branch } from "@/lib/interface";
@@ -10,6 +11,7 @@ interface SidebarProps {
 
 export default function Sidebar({ branches }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const pathname = usePathname();
 
   return (
     <aside className={`w-full ${isCollapsed ? 'md:w-20' : 'md:w-64'} transition-all duration-300 border-b md:border-b-0 md:border-r border-gray-200 bg-gray-50/50 md:min-h-screen p-4 flex flex-col flex-shrink-0 relative z-20`}>
@@ -32,10 +34,10 @@ export default function Sidebar({ branches }: SidebarProps) {
       <nav className={`flex md:flex-col gap-2 overflow-x-auto md:overflow-x-visible pb-2 md:pb-0 scrollbar-hide text-sm font-medium ${isCollapsed ? 'md:items-center' : ''}`}>
         <Link
           href="/"
-          className={`flex-shrink-0 flex items-center gap-3 px-3 py-2 text-gray-700 bg-white shadow-sm border border-gray-200 rounded-md transition-colors ${isCollapsed ? 'md:justify-center w-full px-0' : ''}`}
+          className={`flex-shrink-0 flex items-center gap-3 px-3 py-2 rounded-md transition-colors ${pathname === '/' ? 'bg-white shadow-sm border border-gray-200 text-blue-700' : 'text-gray-600 border border-transparent hover:bg-gray-100 hover:text-gray-900'} ${isCollapsed ? 'md:justify-center w-full px-0' : ''}`}
           title={isCollapsed ? "Overview" : undefined}
         >
-          <LayoutDashboard className="w-4 h-4 text-blue-600 flex-shrink-0" />
+          <LayoutDashboard className={`w-4 h-4 flex-shrink-0 ${pathname === '/' ? 'text-blue-600' : 'text-gray-400'}`} />
           <span className={isCollapsed ? 'md:hidden' : 'block'}>Overview</span>
         </Link>
 
@@ -43,17 +45,20 @@ export default function Sidebar({ branches }: SidebarProps) {
           {isCollapsed ? '...' : 'Branches'}
         </div>
         
-        {branches.map((branch) => (
-          <Link
-            key={branch.id}
-            href={`/branch/${branch.id}`}
-            className={`flex-shrink-0 flex items-center gap-2 px-3 py-2 text-gray-600 rounded-md hover:bg-gray-100 hover:text-gray-900 transition-colors ${isCollapsed ? 'md:justify-center w-full px-0' : ''}`}
-            title={isCollapsed ? branch.name : undefined}
-          >
-            <Store className="w-4 h-4 text-gray-400 flex-shrink-0" />
-            <span className={`whitespace-nowrap ${isCollapsed ? 'md:hidden' : 'block'}`}>{branch.name}</span>
-          </Link>
-        ))}
+        {branches.map((branch) => {
+          const isActive = pathname.startsWith(`/branch/${branch.id}`);
+          return (
+            <Link
+              key={branch.id}
+              href={`/branch/${branch.id}`}
+              className={`flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-md transition-colors ${isActive ? 'bg-white shadow-sm border border-gray-200 text-blue-700' : 'text-gray-600 border border-transparent hover:bg-gray-100 hover:text-gray-900'} ${isCollapsed ? 'md:justify-center w-full px-0' : ''}`}
+              title={isCollapsed ? branch.name : undefined}
+            >
+              <Store className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-blue-600' : 'text-gray-400'}`} />
+              <span className={`whitespace-nowrap ${isCollapsed ? 'md:hidden' : 'block'}`}>{branch.name}</span>
+            </Link>
+          );
+        })}
       </nav>
     </aside>
   );
